@@ -11,7 +11,7 @@ async function bootstrap() {
     transform: true,
   }));
   app.enableCors({
-    origin: process.env.WBE_URL,
+    origin: process.env.WEB_URL,
     credentials: true
   });
 
