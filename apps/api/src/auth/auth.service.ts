@@ -1,4 +1,4 @@
-import { ConflictException, Injectable } from "@nestjs/common";
+import { ConflictException, Injectable, UnauthorizedException } from "@nestjs/common";
 import { DrizzleService } from "../db/drizzle.service.js";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from '@nestjs/jwt';
@@ -11,6 +11,7 @@ import { users } from "../db/schema/users.js";
 import { organizations, orgMembers } from "../db/schema/organizations.js";
 import { eq } from "drizzle-orm";
 import * as bcrypt from "bcrypt";
+import { LoginDto } from "./dto/login.dto.js";
 
 @Injectable()
 export class AuthService {
@@ -102,6 +103,25 @@ export class AuthService {
             userId: user.id,
             role: 'admin',
         });
+
+        return this.signTokens(user.id, user.email);
+    }
+
+    async login(dto: LoginDto) {
+        const [user] = await this.drizzle.db
+            .select()
+            .from(users)
+            .where(eq(users.email, dto.email))
+            .limit(1);
+
+        if (!user || !user.passwordHash) {
+            throw new UnauthorizedException('Invalid credentials');
+        }
+
+        const passwordMatch = await bcrypt.compare(dto.password, user.passwordHash);
+        if (!passwordMatch) {
+            throw new UnauthorizedException('Invalid credentials');
+        }
 
         return this.signTokens(user.id, user.email);
     }
