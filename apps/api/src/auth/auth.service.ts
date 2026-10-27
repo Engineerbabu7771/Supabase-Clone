@@ -12,6 +12,7 @@ import { organizations, orgMembers } from "../db/schema/organizations.js";
 import { eq } from "drizzle-orm";
 import * as bcrypt from "bcrypt";
 import { LoginDto } from "./dto/login.dto.js";
+import { JwtPayload } from "@supabolt/types/index.js";
 
 @Injectable()
 export class AuthService {
@@ -124,6 +125,27 @@ export class AuthService {
         }
 
         return this.signTokens(user.id, user.email);
+    }
+
+
+    async refreshTokens(refreshToken: string) {
+        try {
+            const payload = this.jwtService.verify<JwtPayload>(refreshToken, {
+                secret: this.configService.get('JWT_REFRESH_SECRET'),
+            });
+
+            const [user] = await this.drizzle.db
+                .select()
+                .from(users)
+                .where(eq(users.id, payload.sub))
+                .limit(1);
+
+            if (!user) throw new UnauthorizedException();
+
+            return this.signTokens(user.id, user.email);
+        } catch {
+            throw new UnauthorizedException('Invalid refresh token');
+        }
     }
 
 
