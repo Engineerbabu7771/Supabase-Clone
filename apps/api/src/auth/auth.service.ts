@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { ConflictException, Injectable } from "@nestjs/common";
 import { DrizzleService } from "../db/drizzle.service.js";
 import { ConfigService } from "@nestjs/config";
 import { JwtService } from '@nestjs/jwt';
@@ -6,6 +6,11 @@ import type { Response } from "express";
 import { COOKIE_KEYS } from "@supabolt/constants";
 import { randomBytes } from "crypto";
 import slugify from "slugify";
+import { RegisterDto } from "./dto/register.dto.js";
+import { users } from "../db/schema/users.js";
+import { organizations, orgMembers } from "../db/schema/organizations.js";
+import { eq } from "drizzle-orm";
+import * as bcrypt from "bcrypt";
 
 @Injectable()
 export class AuthService {
@@ -64,6 +69,44 @@ export class AuthService {
 
         return { accessToken, refreshToken };
     }
+
+
+    async register(dto: RegisterDto) {
+        const existing = await this.drizzle.db
+            .select()
+            .from(users)
+            .where(eq(users.email, dto.email))
+            .limit(1);
+
+        if (existing.length > 0) {
+            throw new ConflictException('Email already in use');
+        }
+
+        const passwordHash = await bcrypt.hash(dto.password, 12);
+
+        const [user] = await this.drizzle.db
+            .insert(users)
+            .values({ email: dto.email, name: dto.name, passwordHash })
+            .returning();
+
+        const [org] = await this.drizzle.db
+            .insert(organizations)
+            .values({
+                name: `${dto.name}'s Org`,
+                slug: this.generateOrgSlug(dto.name),
+            })
+            .returning();
+
+        await this.drizzle.db.insert(orgMembers).values({
+            orgId: org.id,
+            userId: user.id,
+            role: 'admin',
+        });
+
+        return this.signTokens(user.id, user.email);
+    }
+
+
 
 
 }
