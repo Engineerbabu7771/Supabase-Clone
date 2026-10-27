@@ -149,6 +149,47 @@ export class AuthService {
     }
 
 
+    async handleOAuthUser(profile: {
+        email: string;
+        name: string;
+        avatarUrl: string | null;
+    }) {
+        let [user] = await this.drizzle.db
+            .select()
+            .from(users)
+            .where(eq(users.email, profile.email))
+            .limit(1);
+
+        if (!user) {
+            const [newUser] = await this.drizzle.db
+                .insert(users)
+                .values({
+                    email: profile.email,
+                    name: profile.name,
+                    avatarUrl: profile.avatarUrl,
+                })
+                .returning();
+
+            user = newUser;
+
+            const [org] = await this.drizzle.db
+                .insert(organizations)
+                .values({
+                    name: `${profile.name}'s Org`,
+                    slug: this.generateOrgSlug(profile.name),
+                })
+                .returning();
+
+            await this.drizzle.db.insert(orgMembers).values({
+                orgId: org.id,
+                userId: user.id,
+                role: 'admin',
+            });
+        }
+
+        return this.signTokens(user.id, user.email);
+    }
+
 
 
 }
