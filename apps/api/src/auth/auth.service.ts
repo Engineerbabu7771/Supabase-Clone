@@ -191,5 +191,53 @@ export class AuthService {
     }
 
 
+    getGoogleAuthUrl() {
+        const params = new URLSearchParams({
+            client_id: this.configService.get<string>('GOOGLE_CLIENT_ID')!,
+            redirect_uri: this.configService.get<string>('GOOGLE_CALLBACK_URL')!,
+            response_type: 'code',
+            scope: 'openid email profile',
+            access_type: 'offline',
+        });
+
+        return `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+    }
+
+    async handleGoogleCallback(code: string) {
+        const tokenRes = await fetch('https://oauth2.googleapis.com/token', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: new URLSearchParams({
+                code,
+                client_id: this.configService.get<string>('GOOGLE_CLIENT_ID')!,
+                client_secret: this.configService.get<string>('GOOGLE_CLIENT_SECRET')!,
+                redirect_uri: this.configService.get<string>('GOOGLE_CALLBACK_URL')!,
+                grant_type: 'authorization_code',
+            }),
+        });
+
+        const tokenData = (await tokenRes.json()) as { access_token: string };
+
+        const profileRes = await fetch(
+            'https://www.googleapis.com/oauth2/v3/userinfo',
+            {
+                headers: { Authorization: `Bearer ${tokenData.access_token}` },
+            },
+        );
+
+        const profile = (await profileRes.json()) as {
+            email: string;
+            name: string;
+            picture: string | null;
+        };
+
+        return this.handleOAuthUser({
+            email: profile.email,
+            name: profile.name,
+            avatarUrl: profile.picture ?? null,
+        });
+    }
+
+
 
 }
